@@ -702,6 +702,14 @@ function renderList(){
         .join(' ').toLowerCase().indexOf(q) >= 0;
     });
 
+    // 사용일자 최신순으로 정렬 (같은 날짜면 원래 순서 유지 — 전송 대기가 위로)
+    rows = rows.map(function(r, i){ return { r:r, i:i }; })
+      .sort(function(a, b){
+        if(a.r.date !== b.r.date) return a.r.date < b.r.date ? 1 : -1;
+        return a.i - b.i;
+      })
+      .map(function(x){ return x.r; });
+
     if(!rows.length){ box.innerHTML = '<div class="empty">해당하는 내역이 없습니다</div>'; return; }
 
     box.innerHTML = rows.map(function(r, i){
