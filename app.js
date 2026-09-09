@@ -9,7 +9,7 @@
 /* ---------------------------------------------------------------
  * 상태
  * --------------------------------------------------------------- */
-var BOOT = { people:[], projects:[], categories:[], limitCats:{}, privateCats:{}, payments:[], payType:{},
+var BOOT = { people:[], projects:[], categories:[], limitCats:{}, payments:[], payType:{},
              settings:{}, grades:['이사','차장','일반'], trips:[],
              driveUrl:'#', isAdmin:false, ocrAvailable:false };
 var DASH = null;
@@ -21,7 +21,6 @@ var editId = '';
 var selectedCategory = '';
 var selectedPayer = '';
 var selectedProject = '';
-var selectedVisibleTo = [];
 var photoArchive = null;     // 저장용(작게)
 var photoOcr = null;         // 인식용(크고 선명하게)
 var busy = false;
@@ -466,32 +465,6 @@ function renderCatChips(){
     d.onclick = function(){ selectedCategory = c; renderCatChips(); };
     el.appendChild(d);
   });
-  syncVisibleToField();
-}
-function syncVisibleToField(){
-  var on = !!(BOOT.privateCats && BOOT.privateCats[selectedCategory]);
-  $('visibleToField').hidden = !on;
-  if(on) renderVisibleToChips();
-  else selectedVisibleTo = [];
-}
-function renderVisibleToChips(){
-  var el = $('visibleToChips');
-  el.innerHTML = '';
-  if(!BOOT.people.length){
-    el.innerHTML = '<div class="dimlbl" style="font-size:13px">기준정보 시트에 인원을 등록하세요</div>';
-    return;
-  }
-  BOOT.people.forEach(function(p){
-    var d = document.createElement('div');
-    d.className = 'chip sm' + (selectedVisibleTo.indexOf(p.name) >= 0 ? ' on' : '');
-    d.textContent = p.name;
-    d.onclick = function(){
-      var i = selectedVisibleTo.indexOf(p.name);
-      if(i >= 0) selectedVisibleTo.splice(i, 1); else selectedVisibleTo.push(p.name);
-      renderVisibleToChips();
-    };
-    el.appendChild(d);
-  });
 }
 
 function renderProjectChips(){
@@ -570,7 +543,6 @@ function collect(){
     members: '',
     payment: $('payment').value,
     payer: selectedPayer,
-    visibleTo: BOOT.privateCats[selectedCategory] ? selectedVisibleTo.slice() : [],
     note: $('note').value.trim(),
     receipt: window._editReceipt || '',
     photo: photoArchive ? { data: photoArchive.data, mimeType: photoArchive.mimeType } : null
@@ -666,7 +638,6 @@ function startEdit(x){
   $('date').value = x.date || today();
   selectedProject = x.project || '';
   selectedCategory = x.category || '';
-  selectedVisibleTo = arr(x.visibleTo).slice();
   $('detail').value = x.detail || '';
   $('amount').value = x.amount ? comma(x.amount) : '';
   $('people').value = x.people || 0;
@@ -720,8 +691,7 @@ function renderList(){
         var p = it.payload;
         return { id:p.id, tripId:p.tripId, date:p.date, project:p.project, category:p.category,
                  detail:p.detail, amount:p.amount, people:p.people, payment:p.payment,
-                 payer:p.payer, refund:false, receipt:'', note:p.note,
-                 visibleTo:arr(p.visibleTo), _pending:true };
+                 payer:p.payer, refund:false, receipt:'', note:p.note, _pending:true };
       });
     rows = pendRows.concat(rows);
 
@@ -750,7 +720,6 @@ function renderList(){
         +   '<div class="t2">'+esc(r.date)+' · '+esc(r.project||'발주처미지정')+' · '+esc(r.payment)
         +     (r.people ? ' · '+r.people+'명' : '')
         +     (r.receipt ? ' · 영수증' : '')
-        +     ((r.visibleTo && r.visibleTo.length) ? ' · 🔒 비공개' : '')
         +     (r._pending ? ' · 전송 대기' : '')+'</div>'
         + '</div>'
         + '<div class="right"><div class="amt">'+won(r.amount)+'</div>'
