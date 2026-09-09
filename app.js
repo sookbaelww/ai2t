@@ -713,7 +713,7 @@ function renderList(){
     if(!rows.length){ box.innerHTML = '<div class="empty">해당하는 내역이 없습니다</div>'; return; }
 
     box.innerHTML = rows.map(function(r, i){
-      return '<div class="item'+(r._pending?' pending':'')+'" data-i="'+i+'">'
+      return '<div class="item'+(r._pending?' pending':'')+(!r.project?' warn':'')+'" data-i="'+i+'">'
         + '<div class="ic">'+esc(r._pending ? '대기' : String(r.category||'').slice(0,4))+'</div>'
         + '<div class="body">'
         +   '<div class="t1">'+esc(r.detail || r.category || '(내용 없음)')+'</div>'

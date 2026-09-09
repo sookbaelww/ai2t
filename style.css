@@ -180,6 +180,7 @@ input[type=file]{display:none}
 .item .tagr{font-size:10px;color:var(--warn);margin-top:3px}
 .item.pending{opacity:.7}
 .item.pending .ic{background:rgba(255,184,77,.14);color:var(--warn)}
+.item.warn{border:1px solid var(--bad);border-radius:var(--r);padding:11px 10px;margin:3px 0}
 .empty{text-align:center;color:var(--faint);font-size:13px;padding:24px 0}
 .kv{display:flex;justify-content:space-between;padding:8px 0;border-bottom:1px solid var(--border);
   font-size:13px}
