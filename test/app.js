@@ -1128,12 +1128,30 @@ function renderTripSelect(){
           + esc(t.name) + ' (' + esc(t.kind) + ')</option>';
       }).join('');
 }
+/* 출장 내용: 자주 쓰는 항목을 눌러 넣고, 필요하면 직접 고쳐 쓴다(여러 개면 · 로 이어짐) */
+var PURPOSES = ['현장조사', '발주처 방문', '보고회 참석', '회의', '교육', '장비 수령·반납'];
+function purposeParts(){ return $('tPurpose').value.split('·').map(function(x){ return x.trim(); }).filter(Boolean); }
+function renderPurposeChips(){
+  var cur = purposeParts();
+  $('tPurposeChips').innerHTML = PURPOSES.map(function(p){
+    return '<div class="chip sm' + (cur.indexOf(p) >= 0 ? ' on' : '') + '" data-purpose="' + esc(p) + '">' + esc(p) + '</div>';
+  }).join('');
+  Array.prototype.forEach.call(document.querySelectorAll('[data-purpose]'), function(el){
+    el.onclick = function(){
+      var parts = purposeParts(), p = el.dataset.purpose, i = parts.indexOf(p);
+      if(i >= 0) parts.splice(i, 1); else parts.push(p);
+      $('tPurpose').value = parts.join(' · ');
+      renderPurposeChips();
+    };
+  });
+}
+
 function loadTripForm(id){
   tEditId = id || '';
   var t = BOOT.trips.filter(function(x){ return x.id === tEditId; })[0];
   if(!t){
     tKind = '출장'; tMembers = []; tDeduct = {}; tProjects = []; tHalfDay = '전일';
-    ['tStart','tEnd','tMemo','tMonth','tOutDate'].forEach(function(k){ $(k).value = ''; });
+    ['tStart','tEnd','tMemo','tMonth','tOutDate','tPurpose'].forEach(function(k){ $(k).value = ''; });
     $('tDays').value = 0; $('tNights').value = 0;
   } else {
     tKind = t.kind; tMembers = arr(t.members).slice();
@@ -1144,7 +1162,9 @@ function loadTripForm(id){
     $('tMonth').value = t.kind === '사무실' ? String(t.start || '').slice(0, 7) : '';
     $('tOutDate').value = t.kind === '외근' ? t.start : '';
     $('tDays').value = t.days; $('tNights').value = t.nights; $('tMemo').value = t.memo;
+    $('tPurpose').value = t.purpose || '';
   }
+  renderPurposeChips();
   syncTripDateMode();
   renderKindChips(); renderMemberChips(); renderTripProjectChips(); renderHalfDayChips();
   renderTripNamePreview(); renderLimitCalc(); renderTripSelect(); syncDocButtons();
@@ -1174,7 +1194,8 @@ function saveTrip(){
     id: tEditId, kind: tKind, projects: tProjects,
     start: $('tStart').value, end: $('tEnd').value,
     days: Number($('tDays').value)||0, nights: Number($('tNights').value)||0,
-    members: tMembers, deduct: tDeduct, halfDay: tHalfDay, memo: $('tMemo').value.trim()
+    members: tMembers, deduct: tDeduct, halfDay: tHalfDay, memo: $('tMemo').value.trim(),
+    purpose: $('tPurpose').value.trim()
   }).then(function(res){
     toast('출장 저장 완료', 'ok');
     return api('bootstrap').then(function(b){
@@ -1429,6 +1450,7 @@ function init(){
     renderLimitCalc();
   };
   $('tDays').oninput = renderLimitCalc;
+  $('tPurpose').oninput = renderPurposeChips;
   $('tNights').oninput = renderLimitCalc;
   $('tripSaveBtn').onclick = saveTrip;
   renderDocFormat();
