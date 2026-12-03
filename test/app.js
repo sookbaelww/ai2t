@@ -1301,7 +1301,7 @@ function start(){
   refreshQueueBadge().then(function(){ return flushQueue(true); });
   refresh();
   // 장비함 QR로 열었으면(사무실 모드) 바로 장비 탭으로
-  if(typeof eqOfficeGet === 'function' && eqOfficeGet() && window.EQ_FROM_QR) gotoTab('equip');
+  if(window.EQ_FROM_QR && (window.EQ_OPEN_ID || (typeof eqOfficeGet === 'function' && eqOfficeGet()))) gotoTab('equip');
 }
 
 function init(){
@@ -1421,6 +1421,6 @@ function equipBoot(){
   window.EQ_FROM_QR = equipInit();
   if(window.EQ_FROM_QR && $('app').hidden){
     $('loginMsg').className = 'login-msg';
-    $('loginMsg').textContent = '장비함 QR로 열었습니다. 로그인하면 반출·반납 화면으로 이동합니다.';
+    $('loginMsg').textContent = window.EQ_OPEN_ID ? '장비 QR로 열었습니다. 로그인하면 그 장비 화면으로 이동합니다.' : '장비함 QR로 열었습니다. 로그인하면 반출·반납 화면으로 이동합니다.';
   }
 }

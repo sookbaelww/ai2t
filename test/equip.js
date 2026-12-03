@@ -16,6 +16,7 @@ var EQ_OFFICE_MIN = 10;                 // 사무실 모드 유지 시간(분)
 var eqSelOut = [], eqSelIn = [];        // 반출·반납 선택
 var eqPhotoIn = null, eqPhotoOut = null;
 var eqLoaded = false, eqTimer = null;
+var eqScanned = {};                     // 이번에 장비 QR로 직접 찍은 장비(이력에 '장비QR'로 남김)
 
 /* ---------------------------------------------------------------
  * 사무실 모드 (장비함 QR)
@@ -43,13 +44,60 @@ function eqReadOfficeParam(){
   try{
     var u = new URL(location.href);
     var t = u.searchParams.get('office');
-    if(!t) return false;
-    eqOfficeSet(t);
+    var e = u.searchParams.get('eq');
+    if(!t && !e) return false;
+    if(t) eqOfficeSet(t);
+    if(e) window.EQ_OPEN_ID = e;            // 장비 QR을 휴대폰 카메라로 찍어서 연 경우
     u.searchParams.delete('office');
+    u.searchParams.delete('eq');
     history.replaceState(null, '', u.pathname + (u.search || '') + u.hash);
     return true;
-  }catch(e){ return false; }
+  }catch(err){ return false; }
 }
+
+/** QR 내용 → { token } (장비함) 또는 { eq } (장비) */
+function eqParseQr(text){
+  var s = String(text || '').trim();
+  try{
+    var u = new URL(s);
+    if(u.searchParams.get('eq')) return { eq: u.searchParams.get('eq') };
+    if(u.searchParams.get('office')) return { token: u.searchParams.get('office') };
+  }catch(e){}
+  if(/^EQ-\d+$/i.test(s)) return { eq: s.toUpperCase() };
+  var t = eqTokenFromText(s);
+  return t ? { token: t } : {};
+}
+function eqEquipUrl(id){
+  return location.origin + location.pathname + '?eq=' + encodeURIComponent(id);
+}
+
+/**
+ * 장비 QR을 찍었을 때.
+ *  · 사무실 모드: 보관 중이면 반출 목록, 나가 있으면 반납 목록에 담는다 (계속 찍을 수 있음) → true
+ *  · 나에게 온 인계: 받기 화면을 연다
+ *  · 그 밖: 장비 정보·이력을 연다
+ */
+function eqHandleEquipScan(id){
+  var x = eqFind(id);
+  if(!x){ toast('등록되지 않은 장비 QR입니다 (' + id + ')', 'err'); return true; }
+  eqScanned[x.id] = true;
+  if(eqOfficeGet()){
+    if(x.status === '보관'){
+      if(eqSelOut.indexOf(x.id) < 0) eqSelOut.push(x.id);
+      toast(x.name + ' → 반출 목록', 'ok');
+    } else {
+      if(eqSelIn.indexOf(x.id) < 0) eqSelIn.push(x.id);
+      toast(x.name + ' → 반납 목록', 'ok');
+    }
+    eqRenderOffice();
+    return true;
+  }
+  eqModalClose();
+  if(x.status === '인계대기' && x.to === ME) eqAcceptDialog(x.id);
+  else eqHistoryDialog(x.id);
+  return false;
+}
+function eqScannedIds(ids){ return ids.filter(function(id){ return eqScanned[id]; }); }
 
 /** QR 내용(주소 또는 코드)에서 장비함 코드를 뽑는다. */
 function eqTokenFromText(text){
@@ -133,7 +181,13 @@ function eqFind(id){ return EQ.items.filter(function(x){ return x.id === id; })[
  * --------------------------------------------------------------- */
 function equipShow(){
   eqRender();
-  eqLoad();
+  eqLoad().then(function(){
+    // 장비 QR을 휴대폰 카메라로 찍어서 연 경우: 그 장비를 바로 연다
+    if(window.EQ_OPEN_ID && eqLoaded){
+      var id = window.EQ_OPEN_ID; window.EQ_OPEN_ID = '';
+      eqHandleEquipScan(id);
+    }
+  });
   clearInterval(eqTimer);
   eqTimer = setInterval(function(){
     if(!$('page-equip').classList.contains('on')){ clearInterval(eqTimer); return; }
@@ -164,8 +218,10 @@ function eqRenderMode(){
   if(o){
     box.innerHTML = '<div class="eq-mode on"><div><b>🏢 사무실 모드</b><br><span>'
       + eqOfficeLeftMin() + '분 남음 · 장비함 앞에서 반출·반납하세요</span></div>'
-      + '<button class="mini" id="eqModeOff">끝내기</button></div>';
+      + '<div class="eq-acts"><button class="mini hot" id="eqScanEq">📷 장비 QR</button>'
+      + '<button class="mini" id="eqModeOff">끝내기</button></div></div>';
     $('eqModeOff').onclick = function(){ eqOfficeClear(); eqRender(); };
+    $('eqScanEq').onclick = eqOpenScanner;
   } else {
     box.innerHTML = '<div class="eq-mode"><div><b>반출·반납은 장비함에서</b><br>'
       + '<span>사무실 장비함의 QR을 찍으면 반출·반납 화면이 열립니다</span></div>'
@@ -218,7 +274,7 @@ function eqRenderMine(){
 function eqChips(list, sel, attr){
   return list.length ? list.map(function(x){
     var on = sel.indexOf(x.id) >= 0;
-    return '<div class="chip sm' + (on ? ' on' : '') + '" ' + attr + '="' + esc(x.id) + '">' + esc(x.name)
+    return '<div class="chip sm' + (on ? ' on' : '') + '" ' + attr + '="' + esc(x.id) + '">' + (on && eqScanned[x.id] ? '▣ ' : '') + esc(x.name)
       + (x.holder ? '<span class="g">' + esc(x.holder) + '</span>' : '') + '</div>';
   }).join('') : '<div class="hint">해당 장비가 없습니다</div>';
 }
@@ -328,10 +384,11 @@ function eqDoCheckout(){
   eqBusy(btn, true, '위치 확인 중…');
   eqOfficePayload().then(function(office){
     return eqCall('equipCheckout', {
-      ids: eqSelOut.slice(), tripId: tripId, site: site, due: due, memo: $('eqOutMemo').value.trim(),
+      ids: eqSelOut.slice(), scanned: eqScannedIds(eqSelOut), tripId: tripId, site: site, due: due, memo: $('eqOutMemo').value.trim(),
       office: office, photo: eqPhotoOut ? { data: eqPhotoOut.data, mimeType: eqPhotoOut.mimeType } : null,
     }, '반출 완료 · ' + eqSelOut.length + '개');
   }).then(function(){
+    eqSelOut.forEach(function(id){ delete eqScanned[id]; });
     eqSelOut = []; eqPhotoOut = null; $('eqOutMemo').value = '';
     eqRender();
   }).catch(function(e){ if(e && e.message && e.message !== 'offline') toast(e.message, 'err'); })
@@ -345,10 +402,11 @@ function eqDoReturn(){
   eqBusy(btn, true, '위치 확인 중…');
   eqOfficePayload().then(function(office){
     return eqCall('equipReturn', {
-      ids: eqSelIn.slice(), office: office, memo: $('eqInMemo').value.trim(),
+      ids: eqSelIn.slice(), scanned: eqScannedIds(eqSelIn), office: office, memo: $('eqInMemo').value.trim(),
       photo: { data: eqPhotoIn.data, mimeType: eqPhotoIn.mimeType },
     }, '반납 완료 · ' + eqSelIn.length + '개');
   }).then(function(){
+    eqSelIn.forEach(function(id){ delete eqScanned[id]; });
     eqSelIn = []; eqPhotoIn = null; $('eqInMemo').value = '';
     eqRender();
   }).catch(function(e){ if(e && e.message && e.message !== 'offline') toast(e.message, 'err'); })
@@ -419,7 +477,7 @@ function eqAcceptDialog(id){
     var btn = $('eqGo'); eqBusy(btn, true);
     eqGetPos().then(function(pos){
       return eqCall('equipAccept', {
-        ids: [x.id], site: $('eqAccSite').value.trim(), due: $('eqAccDue').value,
+        ids: [x.id], scanned: eqScannedIds([x.id]), site: $('eqAccSite').value.trim(), due: $('eqAccDue').value,
         lat: pos.lat, lng: pos.lng, photo: { data: ph.data, mimeType: ph.mimeType },
       }, x.name + ' 을(를) 받았습니다');
     }).then(eqModalClose).catch(function(){ eqBusy(btn, false); });
@@ -449,10 +507,18 @@ function eqHistoryDialog(id){
     + (x.status !== '보관' ? '<div class="kv"><span class="k">담당자</span><span class="v">' + esc(x.holder || '-') + '</span></div>'
       + '<div class="kv"><span class="k">현장</span><span class="v">' + esc(x.site || '-') + '</span></div>'
       + '<div class="kv"><span class="k">반납 예정</span><span class="v">' + esc(x.due || '-') + '</span></div>' : '')
+    + '<div class="eq-dlg-acts">'
+      + (x.holder === ME && x.status === '반출중' ? '<button class="mini hot" id="eqDGive">인계하기</button>' : '')
+      + (x.status === '인계대기' && x.to === ME ? '<button class="mini hot" id="eqDAcc">받기</button>' : '')
+      + (EQ.isAdmin ? '<button class="mini" id="eqDLabel">QR 라벨 출력</button>' : '')
+    + '</div>'
     + '<h2 class="eq-h" style="font-size:13px;margin-top:16px">이력</h2><div id="eqHist"><div class="empty"><span class="spin"></span></div></div>'
     + admin
     + '<button class="btn ghost wide" id="eqX" style="margin-top:14px">닫기</button>');
   $('eqX').onclick = eqModalClose;
+  if($('eqDGive')) $('eqDGive').onclick = function(){ eqModalClose(); eqHandoverDialog(x.id); };
+  if($('eqDAcc')) $('eqDAcc').onclick = function(){ eqModalClose(); eqAcceptDialog(x.id); };
+  if($('eqDLabel')) $('eqDLabel').onclick = function(){ eqPrintLabels([x.id]); };
   api('equipHistory', { id: x.id }).then(function(list){
     list = arr(list);
     $('eqHist').innerHTML = list.length ? list.map(function(h){
@@ -555,15 +621,30 @@ function eqStopScan(){
   if(eqStream){ eqStream.getTracks().forEach(function(t){ t.stop(); }); eqStream = null; }
 }
 function eqOpenScanner(){
-  eqModal('<h2 class="eq-h">장비함 QR 찍기</h2>'
+  eqModal('<h2 class="eq-h">QR 찍기</h2>'
     + '<div class="eq-scan"><video id="eqVideo" playsinline muted></video><div class="eq-frame"></div></div>'
-    + '<div class="hint" id="eqScanMsg">장비함 안쪽의 QR을 네모 안에 맞춰 주세요.</div>'
-    + '<button class="btn ghost wide" id="eqX" style="margin-top:12px">닫기</button>');
-  $('eqX').onclick = eqModalClose;
+    + '<div class="hint" id="eqScanMsg">' + (eqOfficeGet()
+        ? '사무실 모드입니다. <b>장비 QR</b>을 차례로 찍으면 반출·반납 목록에 담깁니다.'
+        : '<b>장비함 QR</b>을 찍으면 사무실 모드가 켜지고, <b>장비 QR</b>을 찍으면 그 장비가 열립니다.') + '</div>'
+    + '<div class="chips" id="eqScanList" style="margin-top:8px"></div>'
+    + '<button class="btn ghost wide" id="eqX" style="margin-top:12px">' + (eqOfficeGet() ? '다 찍었어요' : '닫기') + '</button>');
+  $('eqX').onclick = function(){
+    eqModalClose();
+    if(eqOfficeGet()) setTimeout(function(){ var el = $('eqOfficeCards'); if(el) el.scrollIntoView({ behavior: 'smooth' }); }, 150);
+  };
   if(!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia){
     $('eqScanMsg').innerHTML = '이 브라우저는 카메라를 쓸 수 없습니다. <b>휴대폰 카메라 앱</b>으로 QR을 찍어 열어 주세요.';
     return;
   }
+  var lastText = '', lastAt = 0;
+  var drawList = function(){
+    var el = $('eqScanList'); if(!el) return;
+    var ids = eqSelOut.concat(eqSelIn).filter(function(id){ return eqScanned[id]; });
+    el.innerHTML = ids.map(function(id){
+      var x = eqFind(id);
+      return '<div class="chip sm on">' + (eqSelOut.indexOf(id) >= 0 ? '반출 · ' : '반납 · ') + esc(x ? x.name : id) + '</div>';
+    }).join('');
+  };
   eqLoadJsQR().then(function(){
     return navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false });
   }).then(function(stream){
@@ -579,20 +660,24 @@ function eqOpenScanner(){
         var w = 480, h = Math.round(v.videoHeight * w / v.videoWidth);
         c.width = w; c.height = h;
         ctx.drawImage(v, 0, 0, w, h);
-        var img = ctx.getImageData(0, 0, w, h);
-        var code = window.jsQR(img.data, w, h, { inversionAttempts: 'dontInvert' });
-        if(code && code.data){
-          var t = eqTokenFromText(code.data);
-          if(t){
-            eqOfficeSet(t);
-            eqModalClose();
-            if(navigator.vibrate) navigator.vibrate(80);
-            toast('사무실 모드를 켰습니다 (' + EQ_OFFICE_MIN + '분)', 'ok');
+        var code = window.jsQR(ctx.getImageData(0, 0, w, h).data, w, h, { inversionAttempts: 'dontInvert' });
+        if(code && code.data && (code.data !== lastText || Date.now() - lastAt > 2500)){
+          lastText = code.data; lastAt = Date.now();
+          var q = eqParseQr(code.data);
+          if(navigator.vibrate && (q.token || q.eq)) navigator.vibrate(60);
+          if(q.token){
+            eqOfficeSet(q.token);
             eqRender();
-            setTimeout(function(){ var el = $('eqOfficeCards'); if(el) el.scrollIntoView({ behavior: 'smooth' }); }, 200);
-            return;
+            toast('사무실 모드를 켰습니다 (' + EQ_OFFICE_MIN + '분)', 'ok');
+            $('eqScanMsg').innerHTML = '사무실 모드가 켜졌습니다. 이어서 <b>장비 QR</b>을 찍거나, 다 찍었으면 아래 버튼을 누르세요.';
+            $('eqX').textContent = '다 찍었어요';
+          } else if(q.eq){
+            var keep = eqHandleEquipScan(q.eq);
+            if(!keep) return;               // 장비 화면을 열었으면 스캐너는 닫힌 상태
+            drawList();
+          } else {
+            $('eqScanMsg').textContent = '이 앱의 장비함·장비 QR이 아닙니다.';
           }
-          $('eqScanMsg').textContent = '장비함 QR이 아닙니다. 장비함 안쪽의 QR을 찍어 주세요.';
         }
       }
       eqRaf = requestAnimationFrame(tick);
@@ -603,6 +688,55 @@ function eqOpenScanner(){
     if(m) m.innerHTML = '카메라를 열 수 없습니다 (' + esc(e.message || e.name) + ').<br>'
       + '카메라 권한을 허용하거나, <b>휴대폰 카메라 앱</b>으로 QR을 찍어 열어 주세요.';
   });
+}
+
+/* ---- 관리자: 장비 QR 라벨 출력 ---- */
+function eqLabelDialog(){
+  var sel = EQ.items.map(function(x){ return x.id; });
+  var draw = function(){
+    $('eqLblChips').innerHTML = EQ.items.map(function(x){
+      return '<div class="chip sm' + (sel.indexOf(x.id) >= 0 ? ' on' : '') + '" data-eqlbl="' + esc(x.id) + '">' + esc(x.name) + '</div>';
+    }).join('') || '<div class="hint">등록된 장비가 없습니다</div>';
+    bindAll('[data-eqlbl]', function(el){ eqToggle(sel, el.dataset.eqlbl); draw(); });
+    $('eqGo').textContent = '라벨 인쇄 (' + sel.length + '개)';
+  };
+  eqModal('<h2 class="eq-h">장비 QR 라벨 출력</h2>'
+    + '<div class="hint" style="margin:0 0 10px">A4 한 장에 24칸(3×8, 칸당 약 64×34mm) 라벨지 기준입니다. 일반 종이에 뽑아 잘라 붙여도 됩니다.</div>'
+    + '<div class="row2" style="margin-bottom:8px"><button class="mini" id="eqLblAll">전체 선택</button><button class="mini" id="eqLblNone">전체 해제</button></div>'
+    + '<div class="chips" id="eqLblChips"></div>'
+    + '<div class="row2" style="margin-top:14px"><button class="btn ghost wide" id="eqX">닫기</button>'
+    + '<button class="btn wide" id="eqGo">라벨 인쇄</button></div>');
+  $('eqX').onclick = eqModalClose;
+  $('eqLblAll').onclick = function(){ sel = EQ.items.map(function(x){ return x.id; }); draw(); };
+  $('eqLblNone').onclick = function(){ sel = []; draw(); };
+  $('eqGo').onclick = function(){
+    if(!sel.length){ toast('출력할 장비를 고르세요', 'err'); return; }
+    eqPrintLabels(sel.slice());
+  };
+  draw();
+}
+
+function eqPrintLabels(ids){
+  var items = ids.map(eqFind).filter(Boolean);
+  if(!items.length) return;
+  var w = window.open('', '_blank');
+  if(!w){ toast('팝업이 막혀 있습니다. 팝업을 허용해 주세요', 'err'); return; }
+  var cells = items.map(function(x){
+    var qr = qrcode(0, 'M'); qr.addData(eqEquipUrl(x.id)); qr.make();
+    return '<div class="lb"><div class="q">' + qr.createSvgTag({ cellSize: 4, margin: 0, scalable: true }) + '</div>'
+      + '<div class="t"><div class="n">' + esc(x.name) + '</div><div class="i">' + esc(x.id) + (x.sn ? ' · ' + esc(x.sn) : '') + '</div>'
+      + '<div class="c">에인 장비 · 앱에서 QR 찍기</div></div></div>';
+  }).join('');
+  w.document.write('<!doctype html><html><head><meta charset="utf-8"><title>장비 QR 라벨</title><style>'
+    + '@page{size:A4;margin:12mm 7mm}body{margin:0;font-family:"Malgun Gothic",sans-serif}'
+    + '.g{display:grid;grid-template-columns:repeat(3,64mm);grid-auto-rows:34mm;gap:0 2.5mm}'
+    + '.lb{display:flex;align-items:center;gap:2.5mm;padding:2mm 3mm;box-sizing:border-box;overflow:hidden;border:1px dashed #ccc}'
+    + '.q{width:28mm;height:28mm;flex:0 0 28mm}.q svg{width:100%;height:100%}'
+    + '.t{min-width:0}.n{font-size:11pt;font-weight:700;line-height:1.2;word-break:keep-all}'
+    + '.i{font-size:8pt;color:#333;margin-top:1mm}.c{font-size:6.5pt;color:#777;margin-top:1.5mm}'
+    + '@media print{.lb{border:none}}</style></head><body><div class="g">' + cells + '</div></body></html>');
+  w.document.close(); w.focus();
+  setTimeout(function(){ w.print(); }, 400);
 }
 
 /* ---------------------------------------------------------------
@@ -618,6 +752,7 @@ function equipInit(){
   $('eqHereBtn').onclick = eqSetOfficeHere;
   $('eqGpsBtn').onclick = eqGpsToggle;
   $('eqAddBtn').onclick = eqAddDialog;
+  $('eqLabelBtn').onclick = eqLabelDialog;
   $('eqTrip').onchange = function(){
     var t = (BOOT.trips || []).filter(function(x){ return x.id === this.value; }, this)[0];
     if(t){
