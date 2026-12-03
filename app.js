@@ -6,6 +6,9 @@
 
 'use strict';
 
+/* 테스트판과 실제판이 같은 주소(github.io)에서 저장공간·대기열을 섞지 않도록 config.js 의 접두어를 붙인다 */
+var SP = window.STORE_PREFIX || '';
+
 /* ---------------------------------------------------------------
  * 상태
  * --------------------------------------------------------------- */
@@ -98,7 +101,7 @@ var DB = null;
 function db(){
   if(DB) return Promise.resolve(DB);
   return new Promise(function(resolve, reject){
-    var rq = indexedDB.open('expense-queue', 1);
+    var rq = indexedDB.open(SP + 'expense-queue', 1);
     rq.onupgradeneeded = function(){
       var d = rq.result;
       if(!d.objectStoreNames.contains('queue')) d.createObjectStore('queue', { keyPath:'id' });
@@ -443,7 +446,7 @@ function renderAmountCands(list){
 /* ---------------------------------------------------------------
  * 입력 화면
  * --------------------------------------------------------------- */
-var LS = 'expense-pwa-v1';
+var LS = SP + 'expense-pwa-v1';
 function saveCtx(){
   try{
     localStorage.setItem(LS, JSON.stringify({
@@ -1237,6 +1240,7 @@ function gotoTab(page){
   if(page !== 'input') window.scrollTo(0, 0);
   if(page === 'status' || page === 'list') refresh();
   if(page === 'trip'){ if(!tEditId) loadTripForm(curTripId); renderLimitCalc(); }
+  if(page === 'equip' && typeof equipShow === 'function') equipShow();
 }
 
 function syncNetbar(){
@@ -1251,8 +1255,8 @@ function syncNetbar(){
 /* ---------------------------------------------------------------
  * 로그인 / 시작
  * --------------------------------------------------------------- */
-var PW_KEY = 'expense-pwa-pw';
-var NAME_KEY = 'expense-pwa-name';
+var PW_KEY = SP + 'expense-pwa-pw';
+var NAME_KEY = SP + 'expense-pwa-name';
 
 function doLogin(name, pw){
   var msg = $('loginMsg');
@@ -1296,6 +1300,8 @@ function start(){
   syncNetbar();
   refreshQueueBadge().then(function(){ return flushQueue(true); });
   refresh();
+  // 장비함 QR로 열었으면(사무실 모드) 바로 장비 탭으로
+  if(typeof eqOfficeGet === 'function' && eqOfficeGet() && window.EQ_FROM_QR) gotoTab('equip');
 }
 
 function init(){
@@ -1410,3 +1416,11 @@ function init(){
 }
 
 init();
+/* 장비 탭 초기화 — equip.js 가 로드된 뒤 index.html 에서 equipBoot() 를 부른다 */
+function equipBoot(){
+  window.EQ_FROM_QR = equipInit();
+  if(window.EQ_FROM_QR && $('app').hidden){
+    $('loginMsg').className = 'login-msg';
+    $('loginMsg').textContent = '장비함 QR로 열었습니다. 로그인하면 반출·반납 화면으로 이동합니다.';
+  }
+}

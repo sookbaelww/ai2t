@@ -10,7 +10,7 @@
  * 오프라인 저장은 app.js 의 IndexedDB 대기열이 담당한다.
  * ===================================================================== */
 
-const CACHE = 'expense-shell-v2';
+const CACHE = 'expense-shell-v3';
 const NET_TIMEOUT = 3000;
 
 const SHELL = [
@@ -18,6 +18,8 @@ const SHELL = [
   './index.html',
   './style.css',
   './app.js',
+  './equip.js',
+  './lib/qrcode.min.js',
   './config.js',
   './manifest.webmanifest',
   './icons/icon-192.png',

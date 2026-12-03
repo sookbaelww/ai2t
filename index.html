@@ -45,6 +45,7 @@
     <div class="tab" data-page="list">내역</div>
     <div class="tab" data-page="status">현황</div>
     <div class="tab" data-page="trip">출장</div>
+    <div class="tab" data-page="equip">장비</div>
   </div>
   <div id="netbar" class="netbar" hidden></div>
 </header>
@@ -227,6 +228,68 @@
   </div>
 </div>
 
+<!-- -------- 장비 -------- -->
+<div class="page" id="page-equip">
+  <div id="eqMode"></div>
+
+  <div class="card" id="eqIncomingCard" hidden>
+    <h2>나에게 온 인계 <span class="sub">실물을 확인하고 사진을 찍어 받으세요</span></h2>
+    <div id="eqIncoming"></div>
+  </div>
+
+  <div id="eqOfficeCards" hidden>
+    <div class="card">
+      <h2>반출 <span class="sub">장비함에서 가져가는 장비</span></h2>
+      <div class="chips" id="eqOutChips"></div>
+      <div class="field" style="margin-top:12px">
+        <label>출장 연결 <span class="dimlbl">(선택 · 고르면 현장·반납일이 자동으로 채워집니다)</span></label>
+        <select id="eqTrip"></select>
+      </div>
+      <div class="row2">
+        <div class="field"><label>현장(사용처)</label><input id="eqSite" placeholder="예) 대방배수지"></div>
+        <div class="field"><label>반납 예정일</label><input type="date" id="eqDue"></div>
+      </div>
+      <div class="field"><label>메모</label><input id="eqOutMemo" placeholder="선택 입력"></div>
+      <div id="eqOutPhoto"></div>
+      <button class="btn" id="eqOutBtn" style="width:100%;margin-top:12px">반출</button>
+    </div>
+
+    <div class="card">
+      <h2>반납 <span class="sub">장비함에 넣은 장비</span></h2>
+      <div class="chips" id="eqInChips"></div>
+      <div class="field" style="margin-top:12px"><label>메모</label><input id="eqInMemo" placeholder="예) 배터리 교체 필요"></div>
+      <div id="eqInPhoto"></div>
+      <button class="btn" id="eqInBtn" style="width:100%;margin-top:12px">반납</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>내가 가진 장비 <span class="sub">현장에서 다른 사람에게 넘길 때는 인계</span></h2>
+    <div id="eqMine"></div>
+  </div>
+
+  <div class="card">
+    <h2>전체 장비 현황 <span class="sub" id="eqSummary"></span></h2>
+    <div style="display:flex;gap:8px;margin-bottom:6px">
+      <input id="eqSearch" placeholder="장비 · 사람 · 현장 검색" style="flex:1">
+      <button class="mini" id="eqReload" style="flex:0 0 auto">↻</button>
+    </div>
+    <div id="eqAll"><div class="empty">불러오는 중…</div></div>
+  </div>
+
+  <div class="card" id="eqAdminCard" hidden>
+    <h2>관리자 <span class="sub">장비함 QR · 사무실 위치 · 장비 등록</span></h2>
+    <div id="eqAdminInfo"></div>
+    <div class="eq-adbtns">
+      <button class="btn ghost wide" id="eqQrBtn">장비함 QR 보기</button>
+      <button class="btn ghost wide" id="eqHereBtn">지금 위치를 사무실로 등록</button>
+      <button class="btn ghost wide" id="eqGpsBtn">위치 확인 켜기/끄기</button>
+      <button class="btn ghost wide" id="eqAddBtn">장비 추가</button>
+    </div>
+    <div class="hint">장비 상태를 예외로 고칠 때는 전체 현황에서 장비를 눌러 <b>관리자 수정</b>을 쓰세요. 사유와 함께 이력에 남습니다.</div>
+  </div>
+</div>
+
 </main>
 
 <div class="savebar" id="savebar">
@@ -241,6 +304,9 @@
 <div id="sheetModal" class="modal" hidden></div>
 
 <script src="./config.js"></script>
+<script src="./lib/qrcode.min.js"></script>
 <script src="./app.js"></script>
+<script src="./equip.js"></script>
+<script>equipBoot();</script>
 </body>
 </html>
