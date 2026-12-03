@@ -848,6 +848,7 @@ function refreshAll(){
     b.categories = arr(b.categories); b.payments = arr(b.payments);
     b.trips = arr(b.trips);
     BOOT = b;
+    ensureCurTrip();
     renderCatChips(); renderProjectChips(); renderFilterChips();
     renderTripProjectChips(); renderTripSelect(); renderNoTripWarn();
     return refresh();
@@ -1316,6 +1317,15 @@ function doLogin(name, pw){
   });
 }
 
+/** 관리부 확인이 끝나 목록에서 빠진 출장을 고르고 있었다면 가장 최근 출장으로 바꾼다. */
+function ensureCurTrip(){
+  var ok = BOOT.trips.some(function(t){ return t.id === curTripId; });
+  if(!ok){
+    curTripId = BOOT.trips.length ? BOOT.trips[0].id : '';
+    try{ saveCtx(); }catch(e){}
+  }
+}
+
 function start(){
   $('driveLink').href = BOOT.driveUrl || '#';
   // 드라이브(영수증 원본)는 관리자 계정에서만 열린다 — 일반 직원에게는 버튼을 숨긴다
@@ -1329,7 +1339,8 @@ function start(){
   var ctx = loadCtx();
   selectedProject = ctx.project || '';
   if(ctx.payment) $('payment').value = ctx.payment;
-  curTripId = ctx.tripId || (BOOT.trips.length ? BOOT.trips[0].id : '');
+  curTripId = ctx.tripId || '';
+  ensureCurTrip();
 
   renderCatChips(); renderProjectChips(); renderFilterChips(); renderKindChips(); renderMemberChips();
   renderNoTripWarn(); renderEditBanner(); syncPayerBox();
