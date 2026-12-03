@@ -121,6 +121,8 @@ function eqCall(action, payload, okMsg){
     return r;
   }).catch(function(e){
     toast(e.message, 'err');
+    // 서버에서는 처리됐는데 응답만 못 받았을 수 있으니 현재 상태를 다시 받아온다
+    eqLoad();
     throw e;
   });
 }
