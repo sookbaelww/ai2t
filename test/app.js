@@ -1183,6 +1183,12 @@ function autoDays(){
 function saveTrip(){
   if(busy) return;
   if(!$('tStart').value){ toast('시작일을 입력하세요', 'err'); return; }
+  if(tKind !== '사무실' && !$('tPurpose').value.trim()){
+    toast('출장 내용을 입력하세요 (예: 현장조사, 발주처 방문)', 'err');
+    $('tPurpose').focus();
+    $('tPurpose').scrollIntoView({ behavior: 'smooth', block: 'center' });
+    return;
+  }
   if(!online()){ toast('출장 저장은 인터넷 연결이 필요합니다', 'err'); return; }
 
   busy = true;
