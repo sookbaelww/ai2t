@@ -652,7 +652,9 @@ function startEdit(x){
 
   renderPhotoButtons(x.receipt ? '사진 다시 촬영' : '사진 촬영');
   $('ocrResult').innerHTML = x.receipt
-    ? '<div class="ocr-box"><a href="'+esc(x.receipt)+'" target="_blank" rel="noopener" style="color:var(--accent)">기존 영수증 보기</a></div>'
+    ? (BOOT.isAdmin
+        ? '<div class="ocr-box"><a href="'+esc(x.receipt)+'" target="_blank" rel="noopener" style="color:var(--accent)">기존 영수증 보기</a></div>'
+        : '<div class="ocr-box">영수증이 등록되어 있습니다. 바꾸려면 사진을 다시 찍으세요.</div>')
     : '';
   $('amountCands').innerHTML = '';
 
@@ -1203,6 +1205,27 @@ function syncDocButtons(){
   $('planBtn').disabled = !tEditId;
   $('reportBtn').disabled = !tEditId;
 }
+var docFormat = 'xlsx';
+function renderDocFormat(){
+  var box = $('docFormat'); if(!box) return;
+  box.innerHTML = [['xlsx','엑셀'],['pdf','PDF']].map(function(f){
+    return '<div class="chip sm' + (docFormat === f[0] ? ' on' : '') + '" data-docfmt="' + f[0] + '">' + f[1] + '</div>';
+  }).join('');
+  Array.prototype.forEach.call(box.querySelectorAll('[data-docfmt]'), function(el){
+    el.onclick = function(){ docFormat = el.dataset.docfmt; renderDocFormat(); };
+  });
+}
+/** 서버가 보낸 파일 내용(base64)을 휴대폰·PC에 바로 내려받는다 — 구글 로그인 불필요 */
+function downloadBase64(b64, name, type){
+  var bin = atob(b64), bytes = new Uint8Array(bin.length);
+  for(var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  var blob = new Blob([bytes], { type: type || 'application/octet-stream' });
+  var url = URL.createObjectURL(blob);
+  var a = document.createElement('a');
+  a.href = url; a.download = name; a.rel = 'noopener';
+  document.body.appendChild(a); a.click(); a.remove();
+  return url;
+}
 function makeDoc(kind){
   if(!tEditId){ toast('출장을 먼저 저장하세요', 'err'); return; }
   if(!online()){ toast('서류 생성은 인터넷 연결이 필요합니다', 'err'); return; }
@@ -1213,10 +1236,22 @@ function makeDoc(kind){
   btn.innerHTML = '<span class="spin"></span>';
   $('docResult').innerHTML = '';
 
-  api(kind, { tripId: tEditId }).then(function(r){
-    $('docResult').innerHTML = '<div class="ok-box">✓ '+esc(r.name)+' 생성 완료<br>'
-      + '<a href="'+esc(r.url)+'" target="_blank" rel="noopener">파일 열기 / 내려받기</a></div>';
-    toast('서류를 만들었습니다', 'ok');
+  api(kind, { tripId: tEditId, format: docFormat }).then(function(r){
+    var link = '';
+    if(r.data){
+      var url = downloadBase64(r.data, r.name, r.mimeType);
+      link = '<a href="'+url+'" download="'+esc(r.name)+'">다시 내려받기</a>';
+    }
+    if(BOOT.isAdmin && r.url) link += (link ? ' · ' : '') + '<a href="'+esc(r.url)+'" target="_blank" rel="noopener">드라이브 보관본</a>';
+    if(!r.data){
+      // 서버가 아직 예전 버전이면 드라이브 링크만 온다
+      $('docResult').innerHTML = '<div class="ok-box">✓ '+esc(r.name)+' 생성 완료<br>'
+        + '<a href="'+esc(r.url)+'" target="_blank" rel="noopener">파일 열기 / 내려받기</a></div>';
+      toast('서류를 만들었습니다', 'ok');
+      return;
+    }
+    $('docResult').innerHTML = '<div class="ok-box">✓ '+esc(r.name)+' 내려받기 완료<br>' + link + '</div>';
+    toast('서류를 내려받았습니다', 'ok');
   }).catch(function(e){
     $('docResult').innerHTML = '<div class="warn-box">'+esc(e.message)+'</div>';
   }).then(function(){
@@ -1283,6 +1318,8 @@ function doLogin(name, pw){
 
 function start(){
   $('driveLink').href = BOOT.driveUrl || '#';
+  // 드라이브(영수증 원본)는 관리자 계정에서만 열린다 — 일반 직원에게는 버튼을 숨긴다
+  $('driveLink').hidden = !BOOT.isAdmin;
   $('payment').innerHTML = BOOT.payments.map(function(p){
     return '<option>' + esc(p) + '</option>';
   }).join('');
@@ -1383,6 +1420,7 @@ function init(){
   $('tDays').oninput = renderLimitCalc;
   $('tNights').oninput = renderLimitCalc;
   $('tripSaveBtn').onclick = saveTrip;
+  renderDocFormat();
   $('planBtn').onclick = function(){ makeDoc('tripPlan'); };
   $('reportBtn').onclick = function(){ makeDoc('tripReport'); };
 
